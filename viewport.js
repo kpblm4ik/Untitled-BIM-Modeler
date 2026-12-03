@@ -7,12 +7,12 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(devicePixelRatio);
 el.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x2b2b2b);
+scene.background = new THREE.Color(0xffffff);
 const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 1000);
 camera.position.set(8, 7, 10);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
-scene.add(new THREE.GridHelper(40, 80, 0xbb0000, 0x555555));
+scene.add(new THREE.GridHelper(40, 80, 0xbb0000, 0xd0d0d0));
 scene.add(new THREE.AxesHelper(3));
 scene.add(new THREE.AmbientLight(0xffffff, 0.8));
 const sun = new THREE.DirectionalLight(0xffffff, 0.7); sun.position.set(5, 10, 7); scene.add(sun);
@@ -22,6 +22,7 @@ addEventListener('resize', resize); resize();
 
 // ---------- UI ----------
 document.head.insertAdjacentHTML('beforeend', `<style>
+#view{background:#fff}
 #bar{position:fixed;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top,0px) + 8px) 10px 8px;background:#fff;border-bottom:3px solid #bb0000;display:flex;gap:8px;z-index:5}
 #bar button,#go{background:#bb0000;color:#fff;border:0;border-radius:999px;padding:10px 18px;font-size:16px}
 #bar button.off{background:#fff;color:#bb0000;box-shadow:inset 0 0 0 2px #bb0000}
@@ -33,15 +34,16 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .seg button.on{background:#bb0000;color:#fff}
 #edit input{font-size:16px;width:90px}
 #edit button{background:#bb0000;color:#fff;border:0;border-radius:999px;padding:8px 14px;font-size:15px}
-#info{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 66px);text-align:center;color:#fff;font:14px sans-serif;pointer-events:none;z-index:4;text-shadow:0 1px 3px #000}
+#info{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 66px);text-align:center;color:#bb0000;font:14px sans-serif;pointer-events:none;z-index:4;text-shadow:0 0 3px #fff,0 0 3px #fff}
 #cross{position:fixed;left:0;top:0;width:34px;height:34px;margin:-17px 0 0 -17px;pointer-events:none;z-index:4}
 #cross::before,#cross::after{content:'';position:absolute;background:#bb0000;box-shadow:0 0 0 1px #fff}
 #cross::before{left:16px;top:0;width:2px;height:34px}#cross::after{top:16px;left:0;height:2px;width:34px}
 #cross i{position:absolute;inset:9px;border:2px solid #bb0000;border-radius:50%;box-shadow:0 0 0 1px #fff}
-#stick{position:fixed;left:24px;bottom:calc(env(safe-area-inset-bottom,0px) + 28px);width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.25);border:2px solid #fff;touch-action:none;z-index:5}
+#stick{position:fixed;left:24px;bottom:calc(env(safe-area-inset-bottom,0px) + 28px);width:120px;height:120px;border-radius:50%;background:rgba(187,0,0,.12);border:2px solid #bb0000;touch-action:none;z-index:5}
 #knob{position:absolute;left:36px;top:36px;width:48px;height:48px;border-radius:50%;background:#bb0000;border:2px solid #fff}
 #go{position:fixed;right:24px;bottom:calc(env(safe-area-inset-bottom,0px) + 40px);width:84px;height:84px;padding:0;font-size:36px;z-index:5;box-shadow:0 0 0 3px #fff}
-</style>
+</style>`);
+document.body.insertAdjacentHTML('beforeend', `
 <div id="bar"><button id="bEl">Элемент ▾</button><button id="bCur" class="off">Курсор</button></div>
 <div id="panel" hidden>
  <div class="seg" id="mode"><button data-v="create" class="on">Создать</button><button data-v="delete">Удалить</button><button data-v="edit">Править</button></div>
