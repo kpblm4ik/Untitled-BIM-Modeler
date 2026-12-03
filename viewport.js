@@ -73,15 +73,64 @@ const up = e => {
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 cv.addEventListener('wheel', e => { cam.dist = clamp(cam.dist * (1 + e.deltaY * .001), 3, 80); }, { passive: true });
 
+// ---------- пиксельные SVG-иконки 8x8 (класс .px) ----------
+// '#' = закрашенный пиксель. Все иконки рисуются в одной сетке 8x8 и красятся через currentColor.
+const ICONS = {
+  cursor: ['#.......', '##......', '###.....', '####....', '#####...', '##.##...', '#...##..', '....##..'],
+  cube: ['..######', '..#....#', '######.#', '#....#.#', '#....#.#', '#....###', '#....#..', '######..'],
+  more: ['###.###.', '###.###.', '###.###.', '........', '###.###.', '###.###.', '###.###.', '........'],
+  soil: ['#.#.#.#.', '########', '........', '.#.#.#.#', '########', '........', '#.#.#.#.', '########']
+};
+function ico(name) {
+  let d = '';
+  ICONS[name].forEach((row, y) => { for (let x = 0; x < 8; x++) if (row[x] === '#') d += 'M' + x + ' ' + y + 'h1v1h-1z'; });
+  return '<svg class="px" viewBox="0 0 8 8" aria-hidden="true"><path d="' + d + '"/></svg>';
+}
+
+// ---------- грунты: ГОСТ 25100-2020 ----------
+const SOIL_CLASSES = {
+  'Скальные': ['Магматические', 'Метаморфические', 'Осадочные сцементированные'],
+  'Дисперсные': ['Гравийный (крупнообломочный)', 'Песок гравелистый', 'Песок крупный', 'Песок средний', 'Песок мелкий', 'Песок пылеватый', 'Супесь', 'Суглинок', 'Глина', 'Ил', 'Торф'],
+  'Мёрзлые': ['Многолетнемёрзлый', 'Сезонномёрзлый'],
+  'Техногенные': ['Насыпной', 'Намывной', 'Перемещённый']
+};
+// [ключ, обозначение, название, единица, значение по умолчанию, шаг]
+const SP = [
+  ['rho', 'ρ', 'Плотность', 'г/см³', 1.9, .01],
+  ['w', 'w', 'Влажность', '%', 20, .1],
+  ['e', 'e', 'Пористость', 'д.е.', .7, .01],
+  ['Ip', 'I<sub>p</sub>', 'Число пласт.', '%', 12, .1],
+  ['IL', 'I<sub>L</sub>', 'Текучесть', 'д.е.', .3, .01],
+  ['phi', 'φ', 'Угол трения', '°', 22, .5],
+  ['c', 'c', 'Сцепление', 'кПа', 20, 1],
+  ['E', 'E', 'Модуль деформ.', 'МПа', 15, .5],
+  ['k', 'k', 'Фильтрация', 'м/сут', .1, .01]
+];
+const soilRows = SP.map(p => '<label class="sr"><span class="sy">' + p[1] + '</span><span>' + p[2] + ', ' + p[3] + '</span><input type="number" inputmode="decimal" step="' + p[5] + '" data-k="' + p[0] + '" value="' + p[4] + '"></label>').join('');
+
 // ---------- UI ----------
 document.head.insertAdjacentHTML('beforeend', `<style>
 #view{background:#fff}
 #bar{position:fixed;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top,0px) + 8px) 10px 8px;background:#fff;border-bottom:3px solid #bb0000;display:flex;gap:8px;z-index:5}
 #bar button,#go{background:#bb0000;color:#fff;border:0;border-radius:999px;padding:10px 18px;font-size:16px}
-#bar button.off{background:#fff;color:#bb0000;box-shadow:inset 0 0 0 2px #bb0000}
+.px{width:24px;height:24px;fill:currentColor;shape-rendering:crispEdges;display:block}
+#bar button.tb,#more button.tb{width:44px;height:44px;padding:0;border:0;border-radius:12px;background:#fff;color:#bb0000;box-shadow:inset 0 0 0 2px #bb0000;display:flex;align-items:center;justify-content:center}
+#bar button.tb.on,#more button.tb.on{background:#bb0000;color:#fff}
 #panel,#edit{position:fixed;top:calc(env(safe-area-inset-top,0px) + 62px);left:10px;background:#fff;border-radius:16px;padding:10px;z-index:5;box-shadow:0 6px 24px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:8px;font:15px sans-serif;color:#bb0000}
 #edit{left:auto;right:10px}
-#panel[hidden],#edit[hidden],#cross[hidden],#stick[hidden],#go[hidden]{display:none}
+#right{position:fixed;top:calc(env(safe-area-inset-top,0px) + 62px);right:10px;display:flex;flex-direction:column;align-items:flex-end;gap:8px;z-index:5;max-width:calc(100vw - 20px);pointer-events:none}
+#right>*{pointer-events:auto}
+#right #edit{position:static}
+#more{width:min(236px,64vw);box-sizing:border-box;background:rgba(255,255,255,.9);border-radius:16px;padding:8px;box-shadow:0 4px 16px rgba(0,0,0,.3);display:flex;flex-direction:column;gap:6px;font:13px sans-serif;color:#bb0000}
+#more .mt{font-weight:600}
+#more .frow{display:flex;gap:6px;flex-wrap:wrap}
+#soil{display:flex;flex-direction:column;gap:5px;max-height:42vh;overflow-y:auto;overscroll-behavior:contain}
+#soil select{font-size:16px;width:100%;box-sizing:border-box;color:#bb0000;border:2px solid #bb0000;border-radius:10px;padding:3px 4px;background:#fff}
+#snote{font-weight:600;font-size:13px}
+.sr{display:grid;grid-template-columns:22px 1fr 64px;align-items:center;gap:4px;font-size:12px}
+.sr .sy{font:italic 600 15px serif}
+.sr input{width:64px;box-sizing:border-box;font-size:16px;padding:2px 4px;border:1px solid #bb0000;border-radius:6px;color:#bb0000;background:#fff}
+#panel[hidden],#edit[hidden],#more[hidden],#soil[hidden],#cross[hidden],#stick[hidden],#go[hidden]{display:none}
 .seg{display:flex;gap:6px;flex-wrap:wrap}
 .seg button{background:#fff;color:#bb0000;border:2px solid #bb0000;border-radius:999px;padding:7px 12px;font-size:15px}
 .seg button.on{background:#bb0000;color:#fff}
@@ -97,15 +146,27 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 #go{position:fixed;right:24px;bottom:calc(env(safe-area-inset-bottom,0px) + 40px);width:84px;height:84px;padding:0;font-size:36px;z-index:5;box-shadow:0 0 0 3px #fff}
 </style>`);
 document.body.insertAdjacentHTML('beforeend', `
-<div id="bar"><button id="bEl">Элемент ▾</button><button id="bCur" class="off">Курсор</button></div>
+<div id="bar"><button class="tb" id="bEl" title="Элемент" aria-label="Элемент">${ico('cube')}</button><button class="tb" id="bCur" title="Курсор" aria-label="Курсор">${ico('cursor')}</button><button class="tb" id="bMore" title="Дополнительные функции" aria-label="Дополнительные функции" style="margin-left:auto">${ico('more')}</button></div>
 <div id="panel" hidden>
- <div class="seg" id="mode"><button data-v="create" class="on">Создать</button><button data-v="delete">Удалить</button><button data-v="edit">Править</button></div>
- <div class="seg" id="type"><button data-v="floor" class="on">Пол</button><button data-v="wall">Стена</button><button data-v="roof">Крыша</button><button data-v="column">Колонна</button></div>
+<div class="seg" id="mode"><button data-v="create" class="on">Создать</button><button data-v="delete">Удалить</button><button data-v="edit">Править</button></div>
+<div class="seg" id="type"><button data-v="floor" class="on">Пол</button><button data-v="wall">Стена</button><button data-v="roof">Крыша</button><button data-v="column">Колонна</button></div>
+</div>
+<div id="right">
+<div id="more" hidden>
+<div class="mt">Дополнительные функции</div>
+<div class="frow"><button class="tb" id="bSoil" title="Грунт" aria-label="Грунт">${ico('soil')}</button></div>
+<div id="soil" hidden>
+<select id="scls" title="Класс по ГОСТ 25100-2020">${Object.keys(SOIL_CLASSES).map(c => '<option>' + c + '</option>').join('')}</select>
+<select id="stype" title="Тип грунта"></select>
+<div id="snote"></div>
+${soilRows}
+</div>
 </div>
 <div id="edit" hidden>
- <label>Высота <input id="eh" type="number" step="0.1" min="0.1"></label>
- <label>Цвет <input id="ec" type="color"></label>
- <button id="eok">Применить</button>
+<label>Высота <input id="eh" type="number" step="0.1" min="0.1"></label>
+<label>Цвет <input id="ec" type="color"></label>
+<button id="eok">Применить</button>
+</div>
 </div>
 <div id="info"></div>
 <div id="cross" hidden><i></i></div>
@@ -119,7 +180,6 @@ const els = [];
 const names = { floor: 'пол', wall: 'стена', roof: 'крыша', column: 'колонна' };
 const colors = { floor: 0xcccccc, wall: 0xf2f2f2, roof: 0xbb0000, column: 0xdddddd };
 const defH = { floor: .2, wall: 3, roof: 1.5, column: 3 };
-
 function box(c, u, sx, sy, sz) {
   const v = [-u[2], 0, u[0]], pts = [];
   for (let i = -1; i <= 1; i += 2) for (let j = -1; j <= 1; j += 2) for (let k = -1; k <= 1; k += 2)
@@ -145,12 +205,14 @@ function build(d) {
   for (let i = 0; i < N; i++) fs.push([lo[i], lo[(i + 1) % N], hi[(i + 1) % N], hi[i]]);
   return fs;
 }
-function make(d, isGhost) {
-  const faces = build(d).map(p => {
+function mkFaces(polys) {
+  return polys.map(p => {
     const c = mul(p.reduce(add, [0, 0, 0]), 1 / p.length);
     return { p, c, n: nrm(crs(sub(p[1], p[0]), sub(p[2], p[0]))) };
   });
-  return { d, faces, ghost: !!isGhost };
+}
+function make(d, isGhost) {
+  return { d, faces: mkFaces(build(d)), ghost: !!isGhost };
 }
 const add_ = d => els.push(make(d));
 function clearGhost() { ghost = null; ghostKey = ''; }
@@ -208,12 +270,76 @@ function hint() {
 }
 hint();
 
+// ---------- грунт ----------
+const CLAY = ['Супесь', 'Суглинок', 'Глина'];
+const soil = { cls: 'Дисперсные', type: 'Суглинок' };
+SP.forEach(p => soil[p[0]] = p[4]);
+let soilOn = false, soilEl = null;
+function soilColor() {
+  const t = soil.type;
+  if (soil.cls === 'Скальные') return 0x777777;
+  if (soil.cls === 'Мёрзлые') return 0xb8d4e3;
+  if (soil.cls === 'Техногенные') return 0x8c8472;
+  if (/^Песок/.test(t)) return 0xd8c18a;
+  if (t === 'Супесь') return 0xc9a46c;
+  if (t === 'Суглинок') return 0xa97c50;
+  if (t === 'Глина') return 0x8b5a3c;
+  if (t === 'Ил') return 0x6e6a58;
+  if (t === 'Торф') return 0x4a3a2a;
+  return 0xa0a0a0;
+}
+function updateSoil() {
+  soilEl = soilOn ? { d: { color: soilColor() }, faces: mkFaces(box([0, -1.5, 0], [1, 0, 0], 40, 3, 40)), ghost: true } : null;
+}
+function soilNote() {
+  let n = '';
+  if (CLAY.includes(soil.type)) {
+    const L = soil.IL;
+    if (soil.type === 'Супесь') n = L < 0 ? 'твёрдая' : L <= 1 ? 'пластичная' : 'текучая';
+    else n = L < 0 ? 'твёрдый' : L <= .25 ? 'полутвёрдый' : L <= .5 ? 'тугопластичный' : L <= .75 ? 'мягкопластичный' : L <= 1 ? 'текучепластичный' : 'текучий';
+  } else if (/^Песок/.test(soil.type)) {
+    const lim = /пылеватый/.test(soil.type) ? [.6, .8] : /мелкий/.test(soil.type) ? [.6, .75] : [.55, .7];
+    n = soil.e < lim[0] ? 'плотный' : soil.e <= lim[1] ? 'средней плотности' : 'рыхлый';
+  }
+  $('snote').textContent = soil.type + (n ? ' · ' + n : '');
+}
+function fillTypes() {
+  const list = SOIL_CLASSES[soil.cls];
+  $('stype').innerHTML = list.map(t => '<option>' + t + '</option>').join('');
+  if (!list.includes(soil.type)) soil.type = list[0];
+  $('stype').value = soil.type;
+}
+$('scls').value = soil.cls; fillTypes(); soilNote();
+$('scls').onchange = () => { soil.cls = $('scls').value; fillTypes(); soilNote(); updateSoil(); };
+$('stype').onchange = () => { soil.type = $('stype').value; soilNote(); updateSoil(); };
+$('soil').addEventListener('input', e => {
+  const k = e.target.dataset && e.target.dataset.k; if (!k) return;
+  const v = parseFloat(e.target.value); if (isNaN(v)) return;
+  soil[k] = v;
+  if (k === 'Ip' && CLAY.includes(soil.type)) {
+    const t = v < 1 ? null : v < 7 ? 'Супесь' : v < 17 ? 'Суглинок' : 'Глина'; // ГОСТ 25100: по числу пластичности
+    if (t) { soil.type = t; $('stype').value = t; updateSoil(); }
+  }
+  soilNote();
+});
+$('bSoil').onclick = () => {
+  soilOn = !soilOn; $('bSoil').classList.toggle('on', soilOn); $('soil').hidden = !soilOn; updateSoil();
+  info(soilOn ? 'Грунт включён' : 'Грунт выключен');
+};
+
 // toolbar
-$('bEl').onclick = () => { $('panel').hidden = !$('panel').hidden; };
+$('bEl').onclick = () => {
+  const h = $('panel').hidden = !$('panel').hidden; $('bEl').classList.toggle('on', !h);
+  if (!h && innerWidth < 600) { $('more').hidden = true; $('bMore').classList.remove('on'); }
+};
+$('bMore').onclick = () => {
+  const h = $('more').hidden = !$('more').hidden; $('bMore').classList.toggle('on', !h);
+  if (!h && innerWidth < 600) { $('panel').hidden = true; $('bEl').classList.remove('on'); }
+};
 for (const [id, set] of [['mode', v => mode = v], ['type', v => type = v]])
   $(id).onclick = e => { const b = e.target.closest('button'); if (!b) return; set(b.dataset.v); [...$(id).children].forEach(c => c.classList.toggle('on', c === b)); hint(); };
 $('bCur').onclick = () => {
-  cursorOn = !cursorOn; $('bCur').classList.toggle('off', !cursorOn);
+  cursorOn = !cursorOn; $('bCur').classList.toggle('on', cursorOn);
   for (const id of ['cross', 'stick', 'go']) $(id).hidden = !cursorOn;
   if (!cursorOn) clearGhost();
 };
@@ -257,6 +383,7 @@ function render() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
   setupCam();
+  if (soilEl) drawList([soilEl]);
   for (let i = -20; i <= 20; i++) {
     const col = i === 0 ? '#bb0000' : (i % 5 === 0 ? '#aaa' : '#ddd');
     line3([i, 0, -20], [i, 0, 20], col, i === 0 ? 1.5 : 1);
@@ -266,7 +393,6 @@ function render() {
   drawList(els.filter(e => e.d.type === 'floor'));
   drawList(els.filter(e => e.d.type !== 'floor').concat(ghost ? [ghost] : []));
 }
-
 let last = performance.now();
 (function loop(now) {
   requestAnimationFrame(loop);
