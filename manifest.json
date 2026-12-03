@@ -1,0 +1,12 @@
+{
+  "name": "Untitled BIM Modeler",
+  "short_name": "BMU",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#bb0000",
+  "theme_color": "#bb0000",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
