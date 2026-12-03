@@ -1,5 +1,7 @@
 // Самописная 3D-сцена на Canvas 2D: без three.js, без CDN, работает офлайн.
+
 const $ = id => document.getElementById(id);
+
 function showErr(m) {
   document.body.insertAdjacentHTML('beforeend', '<pre style="position:fixed;top:70px;left:8px;right:8px;color:#bb0000;z-index:99;font:12px monospace;white-space:pre-wrap">' + m + '</pre>');
 }
@@ -21,11 +23,13 @@ view.appendChild(cv);
 const ctx = cv.getContext('2d');
 const cam = { yaw: .8, pitch: .55, dist: 14, t: [0, 0, 0] };
 let W = 1, H = 1, dpr = 1, focal = 1, P = [0, 0, 0], R = [1, 0, 0], U = [0, 1, 0], F = [0, 0, -1];
+
 function resize() {
   dpr = devicePixelRatio || 1; W = innerWidth; H = innerHeight;
   cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
 }
 addEventListener('resize', resize); resize();
+
 function setupCam() {
   const cp = Math.cos(cam.pitch);
   P = [cam.t[0] + cam.dist * cp * Math.sin(cam.yaw), cam.t[1] + cam.dist * Math.sin(cam.pitch), cam.t[2] + cam.dist * cp * Math.cos(cam.yaw)];
@@ -34,6 +38,7 @@ function setupCam() {
 }
 const toView = p => { const v = sub(p, P); return [dot(v, R), dot(v, U), dot(v, F)]; };
 const toScr = v => [W / 2 + v[0] / v[2] * focal, H / 2 - v[1] / v[2] * focal];
+
 function line3(a, b, color, w) {
   let A = toView(a), B = toView(b); const n = .1;
   if (A[2] < n && B[2] < n) return;
@@ -73,100 +78,46 @@ const up = e => {
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 cv.addEventListener('wheel', e => { cam.dist = clamp(cam.dist * (1 + e.deltaY * .001), 3, 80); }, { passive: true });
 
-// ---------- пиксельные SVG-иконки 8x8 (класс .px) ----------
-// '#' = закрашенный пиксель. Все иконки рисуются в одной сетке 8x8 и красятся через currentColor.
-const ICONS = {
-  cursor: ['#.......', '##......', '###.....', '####....', '#####...', '##.##...', '#...##..', '....##..'],
-  cube: ['..######', '..#....#', '######.#', '#....#.#', '#....#.#', '#....###', '#....#..', '######..'],
-  more: ['###.###.', '###.###.', '###.###.', '........', '###.###.', '###.###.', '###.###.', '........'],
-  soil: ['#.#.#.#.', '########', '........', '.#.#.#.#', '########', '........', '#.#.#.#.', '########']
-};
-function ico(name) {
-  let d = '';
-  ICONS[name].forEach((row, y) => { for (let x = 0; x < 8; x++) if (row[x] === '#') d += 'M' + x + ' ' + y + 'h1v1h-1z'; });
-  return '<svg class="px" viewBox="0 0 8 8" aria-hidden="true"><path d="' + d + '"/></svg>';
-}
-
-// ---------- грунты: ГОСТ 25100-2020 ----------
-const SOIL_CLASSES = {
-  'Скальные': ['Магматические', 'Метаморфические', 'Осадочные сцементированные'],
-  'Дисперсные': ['Гравийный (крупнообломочный)', 'Песок гравелистый', 'Песок крупный', 'Песок средний', 'Песок мелкий', 'Песок пылеватый', 'Супесь', 'Суглинок', 'Глина', 'Ил', 'Торф'],
-  'Мёрзлые': ['Многолетнемёрзлый', 'Сезонномёрзлый'],
-  'Техногенные': ['Насыпной', 'Намывной', 'Перемещённый']
-};
-// [ключ, обозначение, название, единица, значение по умолчанию, шаг]
-const SP = [
-  ['rho', 'ρ', 'Плотность', 'г/см³', 1.9, .01],
-  ['w', 'w', 'Влажность', '%', 20, .1],
-  ['e', 'e', 'Пористость', 'д.е.', .7, .01],
-  ['Ip', 'I<sub>p</sub>', 'Число пласт.', '%', 12, .1],
-  ['IL', 'I<sub>L</sub>', 'Текучесть', 'д.е.', .3, .01],
-  ['phi', 'φ', 'Угол трения', '°', 22, .5],
-  ['c', 'c', 'Сцепление', 'кПа', 20, 1],
-  ['E', 'E', 'Модуль деформ.', 'МПа', 15, .5],
-  ['k', 'k', 'Фильтрация', 'м/сут', .1, .01]
-];
-const soilRows = SP.map(p => '<label class="sr"><span class="sy">' + p[1] + '</span><span>' + p[2] + ', ' + p[3] + '</span><input type="number" inputmode="decimal" step="' + p[5] + '" data-k="' + p[0] + '" value="' + p[4] + '"></label>').join('');
-
 // ---------- UI ----------
 document.head.insertAdjacentHTML('beforeend', `<style>
 #view{background:#fff}
-#bar{position:fixed;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top,0px) + 8px) 10px 8px;background:#fff;border-bottom:3px solid #bb0000;display:flex;gap:8px;z-index:5}
-#bar button,#go{background:#bb0000;color:#fff;border:0;border-radius:999px;padding:10px 18px;font-size:16px}
-.px{width:24px;height:24px;fill:currentColor;shape-rendering:crispEdges;display:block}
-#bar button.tb,#more button.tb{width:44px;height:44px;padding:0;border:0;border-radius:12px;background:#fff;color:#bb0000;box-shadow:inset 0 0 0 2px #bb0000;display:flex;align-items:center;justify-content:center}
-#bar button.tb.on,#more button.tb.on{background:#bb0000;color:#fff}
-#panel,#edit{position:fixed;top:calc(env(safe-area-inset-top,0px) + 62px);left:10px;background:#fff;border-radius:16px;padding:10px;z-index:5;box-shadow:0 6px 24px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:8px;font:15px sans-serif;color:#bb0000}
+#bar{position:fixed;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top,0px) + 6px) 8px 6px;background:#fff;border-bottom:3px solid #bb0000;display:flex;gap:6px;z-index:5}
+#bar button,#go{background:#bb0000;color:#fff;border:0;border-radius:999px;padding:8px 14px;font-size:12px}
+#bar button.off{background:#fff;color:#bb0000;box-shadow:inset 0 0 0 2px #bb0000}
+#panel,#edit,#land{position:fixed;top:calc(env(safe-area-inset-top,0px) + 48px);left:10px;background:#fff;border-radius:16px;padding:10px;z-index:5;box-shadow:0 6px 24px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:8px;font:12px sans-serif;color:#bb0000}
 #edit{left:auto;right:10px}
-#right{position:fixed;top:calc(env(safe-area-inset-top,0px) + 62px);right:10px;display:flex;flex-direction:column;align-items:flex-end;gap:8px;z-index:5;max-width:calc(100vw - 20px);pointer-events:none}
-#right>*{pointer-events:auto}
-#right #edit{position:static}
-#more{width:min(236px,64vw);box-sizing:border-box;background:rgba(255,255,255,.9);border-radius:16px;padding:8px;box-shadow:0 4px 16px rgba(0,0,0,.3);display:flex;flex-direction:column;gap:6px;font:13px sans-serif;color:#bb0000}
-#more .mt{font-weight:600}
-#more .frow{display:flex;gap:6px;flex-wrap:wrap}
-#soil{display:flex;flex-direction:column;gap:5px;max-height:42vh;overflow-y:auto;overscroll-behavior:contain}
-#soil select{font-size:16px;width:100%;box-sizing:border-box;color:#bb0000;border:2px solid #bb0000;border-radius:10px;padding:3px 4px;background:#fff}
-#snote{font-weight:600;font-size:13px}
-.sr{display:grid;grid-template-columns:22px 1fr 64px;align-items:center;gap:4px;font-size:12px}
-.sr .sy{font:italic 600 15px serif}
-.sr input{width:64px;box-sizing:border-box;font-size:16px;padding:2px 4px;border:1px solid #bb0000;border-radius:6px;color:#bb0000;background:#fff}
-#panel[hidden],#edit[hidden],#more[hidden],#soil[hidden],#cross[hidden],#stick[hidden],#go[hidden]{display:none}
-.seg{display:flex;gap:6px;flex-wrap:wrap}
-.seg button{background:#fff;color:#bb0000;border:2px solid #bb0000;border-radius:999px;padding:7px 12px;font-size:15px}
+#land{max-width:calc(100vw - 20px);max-height:70vh;overflow:auto;box-sizing:border-box}
+#panel[hidden],#edit[hidden],#land[hidden],#cross[hidden],#stick[hidden],#go[hidden]{display:none}
+.seg{display:flex;gap:5px;flex-wrap:wrap}
+.seg button{background:#fff;color:#bb0000;border:2px solid #bb0000;border-radius:999px;padding:5px 9px;font-size:11px}
 .seg button.on{background:#bb0000;color:#fff}
-#edit input{font-size:16px;width:90px}
-#edit button{background:#bb0000;color:#fff;border:0;border-radius:999px;padding:8px 14px;font-size:15px}
-#info{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 66px);text-align:center;color:#bb0000;font:14px sans-serif;pointer-events:none;z-index:4;text-shadow:0 0 3px #fff,0 0 3px #fff}
+#edit input{font-size:12px;width:68px}
+#edit button{background:#bb0000;color:#fff;border:0;border-radius:999px;padding:6px 10px;font-size:11px}
+.row{display:flex;align-items:center;gap:6px;font-size:12px}
+.row span{flex:1}
+.row input{width:64px;font-size:12px}
+.row small{font-size:10px;color:#888;width:64px}
+.dot{width:12px;height:12px;border-radius:50%;background:#1a9e3a;flex:none}
+#info{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 52px);text-align:center;color:#bb0000;font:11px sans-serif;pointer-events:none;z-index:4;text-shadow:0 0 3px #fff,0 0 3px #fff}
 #cross{position:fixed;left:0;top:0;width:34px;height:34px;margin:-17px 0 0 -17px;pointer-events:none;z-index:4}
 #cross::before,#cross::after{content:'';position:absolute;background:#bb0000;box-shadow:0 0 0 1px #fff}
 #cross::before{left:16px;top:0;width:2px;height:34px}#cross::after{top:16px;left:0;height:2px;width:34px}
 #cross i{position:absolute;inset:9px;border:2px solid #bb0000;border-radius:50%;box-shadow:0 0 0 1px #fff}
-#stick{position:fixed;left:24px;bottom:calc(env(safe-area-inset-bottom,0px) + 28px);width:120px;height:120px;border-radius:50%;background:rgba(187,0,0,.12);border:2px solid #bb0000;touch-action:none;z-index:5}
-#knob{position:absolute;left:36px;top:36px;width:48px;height:48px;border-radius:50%;background:#bb0000;border:2px solid #fff}
-#go{position:fixed;right:24px;bottom:calc(env(safe-area-inset-bottom,0px) + 40px);width:84px;height:84px;padding:0;font-size:36px;z-index:5;box-shadow:0 0 0 3px #fff}
+#stick{position:fixed;left:24px;bottom:calc(env(safe-area-inset-bottom,0px) + 28px);width:90px;height:90px;border-radius:50%;background:rgba(187,0,0,.12);border:2px solid #bb0000;touch-action:none;z-index:5}
+#knob{position:absolute;left:27px;top:27px;width:36px;height:36px;border-radius:50%;background:#bb0000;border:2px solid #fff}
+#go{position:fixed;right:24px;bottom:calc(env(safe-area-inset-bottom,0px) + 40px);width:63px;height:63px;padding:0;font-size:27px;z-index:5;box-shadow:0 0 0 3px #fff}
 </style>`);
 document.body.insertAdjacentHTML('beforeend', `
-<div id="bar"><button class="tb" id="bEl" title="Элемент" aria-label="Элемент">${ico('cube')}</button><button class="tb" id="bCur" title="Курсор" aria-label="Курсор">${ico('cursor')}</button><button class="tb" id="bMore" title="Дополнительные функции" aria-label="Дополнительные функции" style="margin-left:auto">${ico('more')}</button></div>
+<div id="bar"><button id="bEl">Элемент ▾</button><button id="bLand" class="off">Земля</button><button id="bCur" class="off">Курсор</button></div>
 <div id="panel" hidden>
-<div class="seg" id="mode"><button data-v="create" class="on">Создать</button><button data-v="delete">Удалить</button><button data-v="edit">Править</button></div>
-<div class="seg" id="type"><button data-v="floor" class="on">Пол</button><button data-v="wall">Стена</button><button data-v="roof">Крыша</button><button data-v="column">Колонна</button></div>
+  <div class="seg" id="mode"><button data-v="create" class="on">Создать</button><button data-v="delete">Удалить</button><button data-v="edit">Править</button></div>
+  <div class="seg" id="type"><button data-v="floor" class="on">Пол</button><button data-v="wall">Стена</button><button data-v="roof">Крыша</button><button data-v="column">Колонна</button></div>
 </div>
-<div id="right">
-<div id="more" hidden>
-<div class="mt">Дополнительные функции</div>
-<div class="frow"><button class="tb" id="bSoil" title="Грунт" aria-label="Грунт">${ico('soil')}</button></div>
-<div id="soil" hidden>
-<select id="scls" title="Класс по ГОСТ 25100-2020">${Object.keys(SOIL_CLASSES).map(c => '<option>' + c + '</option>').join('')}</select>
-<select id="stype" title="Тип грунта"></select>
-<div id="snote"></div>
-${soilRows}
-</div>
-</div>
+<div id="land" hidden><div class="seg" id="lt"></div><div id="lr"></div></div>
 <div id="edit" hidden>
-<label>Высота <input id="eh" type="number" step="0.1" min="0.1"></label>
-<label>Цвет <input id="ec" type="color"></label>
-<button id="eok">Применить</button>
-</div>
+  <label>Высота <input id="eh" type="number" step="0.1" min="0.1"></label>
+  <label>Цвет <input id="ec" type="color"></label>
+  <button id="eok">Применить</button>
 </div>
 <div id="info"></div>
 <div id="cross" hidden><i></i></div>
@@ -180,6 +131,7 @@ const els = [];
 const names = { floor: 'пол', wall: 'стена', roof: 'крыша', column: 'колонна' };
 const colors = { floor: 0xcccccc, wall: 0xf2f2f2, roof: 0xbb0000, column: 0xdddddd };
 const defH = { floor: .2, wall: 3, roof: 1.5, column: 3 };
+
 function box(c, u, sx, sy, sz) {
   const v = [-u[2], 0, u[0]], pts = [];
   for (let i = -1; i <= 1; i += 2) for (let j = -1; j <= 1; j += 2) for (let k = -1; k <= 1; k += 2)
@@ -205,14 +157,12 @@ function build(d) {
   for (let i = 0; i < N; i++) fs.push([lo[i], lo[(i + 1) % N], hi[(i + 1) % N], hi[i]]);
   return fs;
 }
-function mkFaces(polys) {
-  return polys.map(p => {
+function make(d, isGhost) {
+  const faces = build(d).map(p => {
     const c = mul(p.reduce(add, [0, 0, 0]), 1 / p.length);
     return { p, c, n: nrm(crs(sub(p[1], p[0]), sub(p[2], p[0]))) };
   });
-}
-function make(d, isGhost) {
-  return { d, faces: mkFaces(build(d)), ghost: !!isGhost };
+  return { d, faces, ghost: !!isGhost };
 }
 const add_ = d => els.push(make(d));
 function clearGhost() { ghost = null; ghostKey = ''; }
@@ -270,86 +220,90 @@ function hint() {
 }
 hint();
 
-// ---------- грунт ----------
-const CLAY = ['Супесь', 'Суглинок', 'Глина'];
-const soil = { cls: 'Дисперсные', type: 'Суглинок' };
-SP.forEach(p => soil[p[0]] = p[4]);
-let soilOn = false, soilEl = null;
-function soilColor() {
-  const t = soil.type;
-  if (soil.cls === 'Скальные') return 0x777777;
-  if (soil.cls === 'Мёрзлые') return 0xb8d4e3;
-  if (soil.cls === 'Техногенные') return 0x8c8472;
-  if (/^Песок/.test(t)) return 0xd8c18a;
-  if (t === 'Супесь') return 0xc9a46c;
-  if (t === 'Суглинок') return 0xa97c50;
-  if (t === 'Глина') return 0x8b5a3c;
-  if (t === 'Ил') return 0x6e6a58;
-  if (t === 'Торф') return 0x4a3a2a;
-  return 0xa0a0a0;
-}
-function updateSoil() {
-  soilEl = soilOn ? { d: { color: soilColor() }, faces: mkFaces(box([0, -1.5, 0], [1, 0, 0], 40, 3, 40)), ghost: true } : null;
-}
-function soilNote() {
-  let n = '';
-  if (CLAY.includes(soil.type)) {
-    const L = soil.IL;
-    if (soil.type === 'Супесь') n = L < 0 ? 'твёрдая' : L <= 1 ? 'пластичная' : 'текучая';
-    else n = L < 0 ? 'твёрдый' : L <= .25 ? 'полутвёрдый' : L <= .5 ? 'тугопластичный' : L <= .75 ? 'мягкопластичный' : L <= 1 ? 'текучепластичный' : 'текучий';
-  } else if (/^Песок/.test(soil.type)) {
-    const lim = /пылеватый/.test(soil.type) ? [.6, .8] : /мелкий/.test(soil.type) ? [.6, .75] : [.55, .7];
-    n = soil.e < lim[0] ? 'плотный' : soil.e <= lim[1] ? 'средней плотности' : 'рыхлый';
-  }
-  $('snote').textContent = soil.type + (n ? ' · ' + n : '');
-}
-function fillTypes() {
-  const list = SOIL_CLASSES[soil.cls];
-  $('stype').innerHTML = list.map(t => '<option>' + t + '</option>').join('');
-  if (!list.includes(soil.type)) soil.type = list[0];
-  $('stype').value = soil.type;
-}
-$('scls').value = soil.cls; fillTypes(); soilNote();
-$('scls').onchange = () => { soil.cls = $('scls').value; fillTypes(); soilNote(); updateSoil(); };
-$('stype').onchange = () => { soil.type = $('stype').value; soilNote(); updateSoil(); };
-$('soil').addEventListener('input', e => {
-  const k = e.target.dataset && e.target.dataset.k; if (!k) return;
-  const v = parseFloat(e.target.value); if (isNaN(v)) return;
-  soil[k] = v;
-  if (k === 'Ip' && CLAY.includes(soil.type)) {
-    const t = v < 1 ? null : v < 7 ? 'Супесь' : v < 17 ? 'Суглинок' : 'Глина'; // ГОСТ 25100: по числу пластичности
-    if (t) { soil.type = t; $('stype').value = t; updateSoil(); }
-  }
-  soilNote();
-});
-$('bSoil').onclick = () => {
-  soilOn = !soilOn; $('bSoil').classList.toggle('on', soilOn); $('soil').hidden = !soilOn; updateSoil();
-  info(soilOn ? 'Грунт включён' : 'Грунт выключен');
-};
-
 // toolbar
 $('bEl').onclick = () => {
-  const h = $('panel').hidden = !$('panel').hidden; $('bEl').classList.toggle('on', !h);
-  if (!h && innerWidth < 600) { $('more').hidden = true; $('bMore').classList.remove('on'); }
-};
-$('bMore').onclick = () => {
-  const h = $('more').hidden = !$('more').hidden; $('bMore').classList.toggle('on', !h);
-  if (!h && innerWidth < 600) { $('panel').hidden = true; $('bEl').classList.remove('on'); }
+  $('panel').hidden = !$('panel').hidden;
+  $('land').hidden = true; $('bLand').classList.add('off');
 };
 for (const [id, set] of [['mode', v => mode = v], ['type', v => type = v]])
   $(id).onclick = e => { const b = e.target.closest('button'); if (!b) return; set(b.dataset.v); [...$(id).children].forEach(c => c.classList.toggle('on', c === b)); hint(); };
 $('bCur').onclick = () => {
-  cursorOn = !cursorOn; $('bCur').classList.toggle('on', cursorOn);
+  cursorOn = !cursorOn; $('bCur').classList.toggle('off', !cursorOn);
   for (const id of ['cross', 'stick', 'go']) $(id).hidden = !cursorOn;
   if (!cursorOn) clearGhost();
+};
+
+// ---------- земля: допустимые пороги по ГОСТ 25100-2020, приложение Б ----------
+// [название, мин, макс, по умолчанию (середина диапазона), источник]
+// Верхние/нижние границы без предела в стандарте (например Ip глины) ограничены разумным значением.
+const LAND = {
+  'Скальный': [
+    ['Предел прочности Rc, МПа', 5, 200, 100, 'Б.1'],
+    ['Коэфф. выветрелости Kwr', 0.8, 1, 0.9, 'Б.4'],
+    ['Коэфф. размягчаемости Ksof', 0.75, 1, 0.88, 'Б.5'],
+    ['Пористость n, %', 0, 30, 15, 'Б.3']],
+  'Крупнообломочный': [
+    ['Частицы >2 мм, %', 50, 100, 75, 'Б.7'],
+    ['Водонасыщение Sr', 0, 1, 0.5, 'Б.9'],
+    ['Выветрелость Kwrt', 0, 1, 0.5, 'Б.11'],
+    ['Истираемость Kfr', 0, 0.4, 0.2, 'Б.12']],
+  'Песок': [
+    ['Частицы 0,05–2 мм, %', 50, 100, 75, 'п.3.19'],
+    ['Коэфф. пористости e', 0.4, 0.7, 0.55, 'Б.10'],
+    ['Водонасыщение Sr', 0, 1, 0.5, 'Б.9'],
+    ['Неоднородность Cu', 1, 3, 2, 'Б.8'],
+    ['Загипсованность Dgyp, %', 0, 3, 1.5, 'Б.23']],
+  'Супесь': [
+    ['Число пластичности Ip', 0.01, 0.07, 0.04, 'Б.13'],
+    ['Показатель текучести IL', 0, 1, 0.5, 'Б.16'],
+    ['Загипсованность Dgyp, %', 0, 5, 2.5, 'Б.23'],
+    ['Засоленность Dsal, %', 0, 0.5, 0.25, 'Б.22']],
+  'Суглинок': [
+    ['Число пластичности Ip', 0.07, 0.17, 0.12, 'Б.13'],
+    ['Показатель текучести IL', 0, 1, 0.5, 'Б.16'],
+    ['Загипсованность Dgyp, %', 0, 5, 2.5, 'Б.23'],
+    ['Засоленность Dsal, %', 0, 0.5, 0.25, 'Б.22']],
+  'Глина': [
+    ['Число пластичности Ip', 0.17, 0.4, 0.28, 'Б.13'],
+    ['Показатель текучести IL', 0, 1, 0.5, 'Б.16'],
+    ['Загипсованность Dgyp, %', 0, 5, 2.5, 'Б.23'],
+    ['Засоленность Dsal, %', 0, 0.5, 0.25, 'Б.22']],
+  'Заторфованный': [
+    ['Органика Ir, д. е.', 0.1, 0.5, 0.3, 'Б.19']],
+  'Торф': [
+    ['Органика Ir, д. е.', 0.5, 1, 0.75, 'Б.19'],
+    ['Степень разложения Ddp, %', 0, 100, 50, 'Б.21']]
+};
+// зелёный — норма, жёлтый — на границе (на пороге или в крайних 10% диапазона), красный — за границей
+function dotColor(v, lo, hi) {
+  if (isNaN(v) || v < lo || v > hi) return '#d00';
+  const m = (hi - lo) * .1;
+  return (v - lo <= m || hi - v <= m) ? '#e8b800' : '#1a9e3a';
+}
+function renderLand(k) {
+  [...$('lt').children].forEach(b => b.classList.toggle('on', b.dataset.v === k));
+  $('lr').innerHTML = LAND[k].map(([n, lo, hi, d], i) =>
+    `<div class="row"><span>${n}</span><input type="number" step="any" value="${d}" data-i="${i}"><i class="dot"></i><small>${lo}–${hi}</small></div>`).join('');
+  [...$('lr').querySelectorAll('input')].forEach(inp => {
+    const [, lo, hi] = LAND[k][inp.dataset.i], dotEl = inp.nextElementSibling;
+    const upd = () => dotEl.style.background = dotColor(parseFloat(inp.value), lo, hi);
+    inp.oninput = upd; upd();
+  });
+}
+$('lt').innerHTML = Object.keys(LAND).map(k => `<button data-v="${k}">${k}</button>`).join('');
+$('lt').onclick = e => { const b = e.target.closest('button'); if (b) renderLand(b.dataset.v); };
+renderLand('Песок');
+$('bLand').onclick = () => {
+  $('land').hidden = !$('land').hidden; $('bLand').classList.toggle('off', $('land').hidden);
+  if (!$('land').hidden) $('panel').hidden = true;
 };
 
 // crosshair + joystick
 const cross = { x: innerWidth / 2, y: innerHeight / 2 }, vel = { x: 0, y: 0 };
 const stick = $('stick');
 function stickMove(e) {
-  const r = stick.getBoundingClientRect(); let dx = e.clientX - (r.left + 60), dy = e.clientY - (r.top + 60);
-  const l = Math.hypot(dx, dy), max = 36; if (l > max) { dx *= max / l; dy *= max / l; }
+  const r = stick.getBoundingClientRect(); let dx = e.clientX - (r.left + 45), dy = e.clientY - (r.top + 45);
+  const l = Math.hypot(dx, dy), max = 27; if (l > max) { dx *= max / l; dy *= max / l; }
   $('knob').style.transform = `translate(${dx}px,${dy}px)`; vel.x = dx / max; vel.y = dy / max;
 }
 stick.addEventListener('pointerdown', e => { stick.setPointerCapture(e.pointerId); stickMove(e); });
@@ -383,7 +337,6 @@ function render() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
   setupCam();
-  if (soilEl) drawList([soilEl]);
   for (let i = -20; i <= 20; i++) {
     const col = i === 0 ? '#bb0000' : (i % 5 === 0 ? '#aaa' : '#ddd');
     line3([i, 0, -20], [i, 0, 20], col, i === 0 ? 1.5 : 1);
