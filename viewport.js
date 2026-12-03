@@ -1,5 +1,5 @@
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 // ---------- 3D scene ----------
 const el = document.getElementById('view');
@@ -26,6 +26,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 #bar button,#go{background:#bb0000;color:#fff;border:0;border-radius:999px;padding:10px 18px;font-size:16px}
 #bar button.off{background:#fff;color:#bb0000;box-shadow:inset 0 0 0 2px #bb0000}
 #panel,#edit{position:fixed;top:calc(env(safe-area-inset-top,0px) + 62px);left:10px;background:#fff;border-radius:16px;padding:10px;z-index:5;box-shadow:0 6px 24px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:8px;font:15px sans-serif;color:#bb0000}
+#edit{left:auto;right:10px}
 #panel[hidden],#edit[hidden],#cross[hidden],#stick[hidden],#go[hidden]{display:none}
 .seg{display:flex;gap:6px;flex-wrap:wrap}
 .seg button{background:#fff;color:#bb0000;border:2px solid #bb0000;border-radius:999px;padding:7px 12px;font-size:15px}
