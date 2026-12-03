@@ -7,6 +7,12 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg">
 <meta name="theme-color" content="#bb0000">
+<script type="importmap">
+{"imports":{
+ "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+ "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#fff}
   #view{position:fixed;inset:0;background:#2b2b2b;display:none}
@@ -38,9 +44,12 @@
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
 
-if (standalone) {
+if (standalone || location.search.includes('app')) {
   document.body.classList.add('app');
-  import('./viewport.js');
+  import('./viewport.js').catch(e => {
+    document.body.insertAdjacentHTML('beforeend',
+      '<pre style="position:fixed;top:60px;left:8px;right:8px;color:#fff;z-index:99;font:12px monospace;white-space:pre-wrap">' + e + '</pre>');
+  });
 } else {
   const t = document.getElementById('title'), words = t.textContent.split(' ');
   t.innerHTML = '';
