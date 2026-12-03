@@ -1,0 +1,21 @@
+<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>diag</title>
+<style>body{font:15px monospace;padding:16px;background:#fff;color:#000}.ok{color:#080}.bad{color:#bb0000;font-weight:bold}</style></head><body>
+<h3>BMU diag</h3><div id="o"></div>
+<script>
+const o=document.getElementById('o');
+const log=(t,ok)=>{const d=document.createElement('div');d.className=ok?'ok':'bad';d.textContent=(ok?'OK  ':'BAD ')+t;o.appendChild(d)};
+(async()=>{
+ log('https: '+location.protocol,location.protocol==='https:');
+ log('url: '+location.href,true);
+ const link=document.querySelector('link[rel=manifest]');
+ let m;
+ try{const r=await fetch('manifest.json',{cache:'no-store'});log('manifest.json HTTP '+r.status,r.ok);m=await r.json();log('manifest: '+JSON.stringify(m).slice(0,300),true);}catch(e){log('manifest error '+e,false)}
+ try{const r=await fetch('icon-512.png',{cache:'no-store'});log('icon-512.png HTTP '+r.status+' type '+r.headers.get('content-type'),r.ok);
+  const b=await r.blob();const u=URL.createObjectURL(b);const im=new Image();im.onload=()=>log('icon real size '+im.naturalWidth+'x'+im.naturalHeight+' (need 512x512)',im.naturalWidth===512&&im.naturalHeight===512);im.onerror=()=>log('icon is not a valid image',false);im.src=u;}catch(e){log('icon error '+e,false)}
+ try{const r=await fetch('sw.js',{cache:'no-store'});log('sw.js HTTP '+r.status,r.ok);}catch(e){log('sw error '+e,false)}
+ if('serviceWorker' in navigator){const g=await navigator.serviceWorker.getRegistration();log('service worker registered: '+!!g,!!g)}else log('no serviceWorker support',false);
+ log('standalone: '+matchMedia('(display-mode: standalone)').matches,true);
+ addEventListener('beforeinstallprompt',()=>log('beforeinstallprompt FIRED (installable)',true));
+ setTimeout(()=>log('wait 5s done; if no "beforeinstallprompt FIRED" above, Chrome refuses install',true),5000);
+})();
+</script></body></html>
