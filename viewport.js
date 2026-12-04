@@ -380,7 +380,7 @@ cv.addEventListener('pointermove', e => {
   } else if (ptrs.size === 2) {
     const o = [...ptrs.entries()].find(([k]) => k !== e.pointerId)[1];
     const d0 = Math.hypot(p.x - o.x, p.y - o.y) || 1, d1 = Math.hypot(nx - o.x, ny - o.y) || 1;
-    cam.dist = clamp(cam.dist * d0 / d1, 3, 80);
+    cam.dist = clamp(cam.dist * d0 / d1, 3, 200);
     const dmx = (nx - p.x) / 2, dmy = (ny - p.y) / 2, s = cam.dist / focal;
     const Rf = nrm([R[0], 0, R[2]]), Ff = nrm([F[0], 0, F[2]]);
     cam.t = add(sub(cam.t, mul(Rf, dmx * s)), mul(Ff, dmy * s));
@@ -394,7 +394,7 @@ const up = e => {
   ptrs.delete(e.pointerId); down = null;
 };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-cv.addEventListener('wheel', e => { cam.dist = clamp(cam.dist * (1 + e.deltaY * .001), 3, 80); }, { passive: true });
+cv.addEventListener('wheel', e => { cam.dist = clamp(cam.dist * (1 + e.deltaY * .001), 3, 200); }, { passive: true });
 
 // ---------- лента (как в Revit) ----------
 // [рус, англ, хоткей, действие]: 'tool:..' — создание, 'op:..' — операция над выбранным, '' — пока нет
@@ -443,12 +443,14 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 #bCur.on{background:#bb0000;color:#fff}
 #flt{position:fixed;background:#fff;border:1px solid #bb0000;padding:6px;z-index:8;font:12px sans-serif;color:#bb0000;box-shadow:0 4px 16px rgba(0,0,0,.3)}
 #flt label{display:flex;gap:6px;align-items:center;padding:3px 2px;white-space:nowrap}
-#flt[hidden],#props[hidden],#dimin[hidden],#tyd[hidden],#cross[hidden],#stick[hidden],#go[hidden]{display:none}
+#flt[hidden],#props[hidden],#dimin[hidden],#tyd[hidden],#sb[hidden],#cross[hidden],#stick[hidden],#go[hidden]{display:none}
 #props{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 96px);width:176px;background:#fff;border:1px solid #bb0000;padding:6px;z-index:4;font:11px sans-serif;color:#bb0000;display:flex;flex-direction:column;gap:4px;max-height:50vh;overflow:auto}
 #props label,#tyd label{display:flex;flex-direction:column;gap:1px}
 #props input,#props select,#tyd input{font-size:12px;width:100%;box-sizing:border-box;border:1px solid #bb0000;border-radius:0}
 #props button,#tyd button{background:#fff;color:#bb0000;border:1px solid #bb0000;border-radius:0;padding:3px 6px;font-size:11px}
 #tyd{position:fixed;left:50%;top:30%;transform:translateX(-50%);background:#fff;border:2px solid #bb0000;padding:10px;z-index:9;font:12px sans-serif;color:#bb0000;display:flex;flex-direction:column;gap:6px;width:220px;box-shadow:0 8px 30px rgba(0,0,0,.4)}
+#sb{position:fixed;right:6px;top:calc(env(safe-area-inset-top,0px) + 96px);width:150px;background:#fff;border:1px solid #1a9e3a;padding:6px;z-index:4;font:11px sans-serif;color:#0d6b27;display:flex;flex-direction:column;gap:3px}
+#sb input{font-size:12px;width:100%;box-sizing:border-box;border:1px solid #1a9e3a;border-radius:0}
 #dimin{position:fixed;z-index:9;width:64px;font-size:13px;border:2px solid #2aa5ff;border-radius:0;padding:1px 3px;text-align:center}
 #info{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);text-align:center;color:#bb0000;font:11px sans-serif;pointer-events:none;z-index:4;text-shadow:0 0 3px #fff,0 0 3px #fff}
 #cross{position:fixed;left:0;top:0;width:34px;height:34px;margin:-17px 0 0 -17px;pointer-events:none;z-index:4}
@@ -464,6 +466,7 @@ document.body.insertAdjacentHTML('beforeend', `
 <div id="flt" hidden></div>
 <div id="props" hidden></div>
 <div id="tyd" hidden></div>
+<div id="sb" hidden><b>Участок</b><label>Отступ от забора, м<input id="sbv" type="number" step="0.5" min="0" value="3"></label><span id="sbi"></span></div>
 <input id="dimin" type="number" inputmode="numeric" hidden>
 <div id="info"></div>
 <div id="cross" hidden><i></i></div>
@@ -551,6 +554,7 @@ $('tabs').onclick = e => {
     for (const id of ['cross', 'stick', 'go']) $(id).hidden = !cursorOn;
     if (!cursorOn) clearGhost(); return;
   }
+  if (!b.dataset.v) return;
   tab = b.dataset.v; if (tab !== 'Изменить') prevTab = tab; renderTabs(); renderTools();
 };
 // выпадающее меню фильтров выбора
@@ -579,6 +583,62 @@ addEventListener('keydown', e => {
   const it = HK[keyBuf]; if (it) { keyBuf = ''; setTool(it); }
 });
 renderAll(); info('Выбор: тапните по элементу, зажмите и тяните — перенос');
+
+// ---------- импорт: граница участка и зона застройки ----------
+// Приходит событие ubm:import из import-ui.js. Координаты геодезические: X — север, Y — восток.
+// В сцене: x = Y − Y0 (восток), z = −(X − X0) (север «вверх»); начало — центр первого загруженного контура.
+const IMP = { o: null, parcel: null, names: [], old: [], zone: [], zoneArea: 0 };
+let setback = 3;   // отступ от границы (забора), м; обычно 3 м — по правилам землепользования и застройки / СП 42.13330
+const toLoc = (n, e) => [e - IMP.o[1], -(n - IMP.o[0])];
+function calcZone() {
+  IMP.zone = []; IMP.zoneArea = 0; const pl = IMP.parcel; if (!pl || pl.length < 3) return;
+  const c = .25, xs = pl.map(p => p[0]), zs = pl.map(p => p[1]), x0 = Math.min(...xs), z0 = Math.min(...zs), nx = Math.ceil((Math.max(...xs) - x0) / c), nz = Math.ceil((Math.max(...zs) - z0) / c);
+  for (let j = 0; j < nz; j++) {
+    const z = z0 + j * c; let run = -1;
+    for (let i = 0; i <= nx; i++) {
+      const cx = x0 + i * c + c / 2, cz = z + c / 2, ok = i < nx && inPoly(cx, cz, pl) && edgeDist(cx, cz, pl) >= setback;
+      if (ok) { if (run < 0) run = i; }
+      else if (run >= 0) { IMP.zone.push([x0 + run * c, z, x0 + i * c, z + c]); IMP.zoneArea += (i - run) * c * c; run = -1; }
+    }
+  }
+}
+function updSb() { $('sbi').textContent = 'Зона застройки: ' + IMP.zoneArea.toFixed(1) + ' м²'; }
+$('sbv').oninput = () => { const v = parseFloat($('sbv').value); if (isFinite(v) && v >= 0) { setback = v; calcZone(); updSb(); } };
+addEventListener('ubm:import', e => {
+  const { kind, data } = e.detail || {};
+  if (kind !== 'cad') { info('Загружено (' + kind + '): отрисовка этого типа пока не добавлена'); return; }
+  const r = data.rings.find(x => !x.old) || data.rings[0];
+  if (!r || r.length < 3) { info('В контуре меньше 3 точек'); return; }
+  if (!IMP.o) { const ns = r.map(p => p.n), es = r.map(p => p.e); IMP.o = [(Math.min(...ns) + Math.max(...ns)) / 2, (Math.min(...es) + Math.max(...es)) / 2]; }
+  IMP.parcel = r.map(p => toLoc(p.n, p.e)); IMP.names = r.map((p, i) => p.name || String(i + 1));
+  IMP.old = data.rings.filter(x => x.old).map(x => x.map(p => toLoc(p.n, p.e)));
+  calcZone(); $('sb').hidden = false; updSb();
+  const xs = IMP.parcel.map(p => p[0]), zs = IMP.parcel.map(p => p[1]);
+  cam.t = [(Math.min(...xs) + Math.max(...xs)) / 2, 0, (Math.min(...zs) + Math.max(...zs)) / 2];
+  cam.dist = clamp(Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs)) * 1.6, 10, 200); cam.pitch = 1.1;
+  info('Участок ' + (data.cad || '') + ': ' + r.length + ' точек, зона застройки (отступ ' + setback + ' м) ' + IMP.zoneArea.toFixed(1) + ' м²');
+});
+function drawImported() {
+  const pl = IMP.parcel; if (!pl) return;
+  // зелёная зона: один общий путь, чтобы между ячейками не было швов
+  ctx.beginPath();
+  for (const [xa, za, xb, zb] of IMP.zone) {
+    const q = [[xa, za], [xb, za], [xb, zb], [xa, zb]].map(p => toView([p[0], .01, p[1]]));
+    if (q.some(v => v[2] < .1)) continue;
+    const s = q.map(toScr); ctx.moveTo(s[0][0], s[0][1]); for (let i = 1; i < 4; i++) ctx.lineTo(s[i][0], s[i][1]); ctx.closePath();
+  }
+  ctx.globalAlpha = .5; ctx.fillStyle = '#1fa84f'; ctx.fill(); ctx.globalAlpha = 1;
+  // прежние границы — тонкая серая линия
+  for (const o of IMP.old) for (let i = 0; i < o.length; i++) { const a = o[i], b = o[(i + 1) % o.length]; line3([a[0], .02, a[1]], [b[0], .02, b[1]], '#999', 1.5); }
+  // граница участка — жирные красные линии
+  for (let i = 0; i < pl.length; i++) { const a = pl[i], b = pl[(i + 1) % pl.length]; line3([a[0], .03, a[1]], [b[0], .03, b[1]], '#d40000', 5); }
+  ctx.font = '10px sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  pl.forEach((p, i) => {
+    const v = toView([p[0], .03, p[1]]); if (v[2] < .1) return; const s = toScr(v);
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#d40000'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(s[0], s[1], 4, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#7a0000'; ctx.fillText(IMP.names[i], s[0] + 6, s[1] - 6);
+  });
+}
 
 // ---------- крестик + джойстик ----------
 const cross = { x: innerWidth / 2, y: innerHeight / 2 }, vel = { x: 0, y: 0 };
@@ -625,6 +685,7 @@ function render() {
     line3([-20, 0, i], [20, 0, i], col, i === 0 ? 1.5 : 1);
   }
   line3([0, 0, 0], [3, 0, 0], '#e00', 3); line3([0, 0, 0], [0, 3, 0], '#0a0', 3); line3([0, 0, 0], [0, 0, 3], '#00e', 3);
+  drawImported();   // участок под элементами модели
   drawList(els.filter(e => e.d.type === 'floor'));
   drawList(els.filter(e => e.d.type !== 'floor').concat(ghost ? [ghost] : []));
   handlesCur = []; dimsCur = [];
