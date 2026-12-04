@@ -25,27 +25,42 @@ function splitRows(text) {
 }
 const normH = s => s.toLowerCase().replace(/[,(\[].*$/, '').trim();
 
-// ---- Кадастр: XML ЕГРН / КПТ -> { rings:[[{n,e,name}]], cad, area, adr } ----
+// ---- Кадастр: XML ЕГРН / КПТ / межевой план (MP) -> { rings:[[{n,e,name,delta}]], cad, area, adr } ----
+// Поддержаны теги координат: ordinate, new_ordinate / NewOrdinate (новые границы), old_ordinate / OldOrdinate (старые границы).
+// Старые границы возвращаются отдельным кольцом с флагом .old = true и стоят после новых.
 export function parseCadastre(text) {
   const doc = new DOMParser().parseFromString(text, 'text/xml');
   if (doc.querySelector('parsererror')) throw new Error('XML не читается');
   const ln = e => e.localName.toLowerCase(), all = [...doc.getElementsByTagName('*')];
   const kid = (e, n) => [...e.children].find(c => ln(c) === n);
   const attr = (e, n) => { for (const a of e.attributes) if (a.localName.toLowerCase() === n) return a.value; return null; };
-  const ordsOf = root => [...root.getElementsByTagName('*')].filter(e => ln(e) === 'ordinate' || ln(e) === 'new_ordinate').map(o => {
+  const isOrd = e => /^(new_?|old_?)?ordinate$/.test(ln(e));
+  const ordsOf = root => [...root.getElementsByTagName('*')].filter(isOrd).map(o => {
     const x = num(attr(o, 'x') ?? kid(o, 'x')?.textContent), y = num(attr(o, 'y') ?? kid(o, 'y')?.textContent);
     const nm = attr(o, 'num_geopoint') ?? attr(o, 'numgeopoint') ?? kid(o, 'num_geopoint')?.textContent ?? kid(o, 'numgeopoint')?.textContent ?? '';
-    return { n: x, e: y, name: String(nm).trim() };
+    const dl = num(attr(o, 'delta_geopoint') ?? attr(o, 'deltageopoint') ?? kid(o, 'delta_geopoint')?.textContent);
+    return { n: x, e: y, name: String(nm).trim(), delta: dl, old: ln(o).startsWith('old') };
   }).filter(p => p.n !== null && p.e !== null);
-  let rings = all.filter(e => ln(e) === 'spatial_element' || ln(e) === 'spatialelement').map(ordsOf).filter(r => r.length >= 2);
-  if (!rings.length) { const r = ordsOf(doc.documentElement); if (r.length) rings = [r]; }
-  if (!rings.length) throw new Error('не найдены координаты (ordinate x/y)');
-  rings = rings.map(r => { const a = r[0], b = r[r.length - 1]; return (r.length > 3 && a.n === b.n && a.e === b.e) ? r.slice(0, -1) : r; });
+  const closeRing = r => { const a = r[0], b = r[r.length - 1]; return (r.length > 3 && a.n === b.n && a.e === b.e) ? r.slice(0, -1) : r; };
+  let rings = [];
+  const spatial = all.filter(e => ln(e) === 'spatial_element' || ln(e) === 'spatialelement');
+  for (const se of (spatial.length ? spatial : [doc.documentElement])) {
+    const ps = ordsOf(se);
+    for (const old of [false, true]) {
+      const r = ps.filter(p => p.old === old);
+      if (r.length >= 2) { const c = closeRing(r); c.old = old; rings.push(c); }
+    }
+  }
+  if (!rings.length) throw new Error('не найдены координаты (ordinate / NewOrdinate x,y)');
+  rings.sort((a, b) => (a.old ? 1 : 0) - (b.old ? 1 : 0));   // новые границы — первыми
+  const withAttr = all.find(e => attr(e, 'cadastralnumber'));
   const cadEl = all.find(e => ['cad_number', 'cadastral_number', 'cadastralnumber'].includes(ln(e)) && e.children.length === 0);
-  const cad = cadEl ? cadEl.textContent.trim() : (all.map(e => attr(e, 'cadastralnumber')).find(Boolean) || '');
-  const areaEl = all.find(e => ln(e) === 'area'), area = areaEl ? num((areaEl.textContent.match(/[\d\s.,]+/) || [''])[0]) : null;
+  const cad = withAttr ? attr(withAttr, 'cadastralnumber') : (cadEl ? cadEl.textContent.trim() : '');
+  const areaEl = all.find(e => ln(e) === 'area' && e.children.length === 0) || kid(all.find(e => ln(e) === 'area' && kid(e, 'value')) || doc.documentElement, 'value');
+  const area = areaEl ? num(areaEl.textContent) : null;
+  const inacc = all.find(e => ln(e) === 'inaccuracy');
   const adr = all.find(e => ln(e) === 'readable_address');
-  return { rings, cad, area, adr: adr ? adr.textContent.trim() : '' };
+  return { rings, cad, area, inaccuracy: inacc ? num(inacc.textContent) : null, adr: adr ? adr.textContent.trim() : '' };
 }
 export const ringArea = r => { let s = 0; for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length]; s += a.e * b.n - b.e * a.n; } return Math.abs(s) / 2; };
 
