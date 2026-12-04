@@ -56,7 +56,7 @@ const els = [];
 let type = null, opState = null, sketch = null, selected = null, cursorOn = false, first = null, ghost = null, ghostKey = '';
 let tab = 'Архитектура', prevTab = 'Архитектура', activeName = '';
 let handlesCur = [], dimsCur = [], hDrag = null, iDrag = null, dimEdit = null;
-const flt = { links: false, under: false, pinned: false, face: true, drag: false };
+const flt = { links: false, under: false, pinned: false, face: true, drag: true };
 const info = t => $('info').textContent = t;
 
 // ---------- геометрия ----------
@@ -120,9 +120,10 @@ function cornerDrag(d, i, g) {
 
 // ---------- лучи ----------
 const rayDir = (x, y) => nrm(add(F, add(mul(R, (x - W / 2) / focal), mul(U, -(y - H_ / 2) / focal))));
-function ground(x, y, raw) {
-  setupCam(); const d = rayDir(x, y); if (d[1] > -1e-6) return null;
-  const t = -P[1] / d[1], p = add(P, mul(d, t));
+function ground(x, y, raw, yp = 0) {   // пересечение луча с горизонтальной плоскостью y = yp
+  setupCam(); const d = rayDir(x, y); if (Math.abs(d[1]) < 1e-6) return null;
+  const t = (yp - P[1]) / d[1]; if (!(t > 0)) return null;
+  const p = add(P, mul(d, t));
   return raw ? [p[0], p[2]] : [Math.round(p[0] * 2) / 2, Math.round(p[2] * 2) / 2];
 }
 function vert(x, y, bx, bz) {   // высота точки на вертикали (bx,bz), ближайшей к лучу
@@ -169,12 +170,15 @@ function getHandles(o) {
   const cornerPts = () => corners(d).forEach((c, i) => pt([c[0], y0 + (d.type === 'roof' ? 3 : t), c[1]], (x, y) => { const g = ground(x, y); if (g) cornerDrag(d, i, g); }));
   if (sketch) { cornerPts(); return hs; }
   if (d.pin) return hs;
+  // зелёная ручка: перенос по Y (смещение от уровня)
+  const hy = { k: 'y', p: [cx, y0 - .4, cz], cx, cz, drag: (x, y) => { const s = vert(x, y, cx, cz); if (s != null && hy.s0 != null) { d.off = Math.round((hy.off0 + s - hy.s0) * 20) / 20; info('Смещение по Y: ' + Math.round(d.off * 1000) + ' мм'); } } };
+  hs.push(hy);
   if (d.type === 'wall') {
     const L0 = Math.hypot(x2 - x1, z2 - z1), u = L0 ? [(x2 - x1) / L0, 0, (z2 - z1) / L0] : [1, 0, 0], n = [-u[2], 0, u[0]];
-    pt([x1, y0 + h / 2, z1], (x, y) => { const g = ground(x, y); if (g) d.a = g; });
-    pt([x2, y0 + h / 2, z2], (x, y) => { const g = ground(x, y); if (g) d.b = g; });
+    pt([x1, y0 + h / 2, z1], (x, y) => { const g = ground(x, y, 0, y0 + h / 2); if (g) d.a = g; });
+    pt([x2, y0 + h / 2, z2], (x, y) => { const g = ground(x, y, 0, y0 + h / 2); if (g) d.b = g; });
     ar([cx, y0 + h, cz], [0, 1, 0], (x, y) => { const s = vert(x, y, cx, cz); if (s != null) d.h = Math.max(Math.round((s - y0) * 10) / 10, .1); });
-    ar([cx + n[0] * t / 2, y0 + h / 2, cz + n[2] * t / 2], n, (x, y) => { const g = ground(x, y, 1); if (g) d.t = Math.max(Math.round(2 * ((g[0] - cx) * n[0] + (g[1] - cz) * n[2]) * 20) / 20, .1); });
+    ar([cx + n[0] * t / 2, y0 + h / 2, cz + n[2] * t / 2], n, (x, y) => { const g = ground(x, y, 1, y0 + h / 2); if (g) d.t = Math.max(Math.round(2 * ((g[0] - cx) * n[0] + (g[1] - cz) * n[2]) * 20) / 20, .1); });
   } else if (d.type === 'floor') {
     cornerPts();
     ar([cx, y0 + t, cz], [0, 1, 0], (x, y) => { const s = vert(x, y, cx, cz); if (s != null) d.t = Math.max(Math.round((s - y0) * 20) / 20, .05); });
@@ -182,7 +186,7 @@ function getHandles(o) {
     cornerPts();
     ar([cx, y0 + 3 + h, cz], [0, 1, 0], (x, y) => { const s = vert(x, y, cx, cz); if (s != null) d.h = Math.max(Math.round((s - y0 - 3) * 10) / 10, .1); });
   } else {
-    pt([x1, y0, z1], (x, y) => { const g = ground(x, y); if (g) { d.a = g; d.b = g; } });
+    pt([x1, y0, z1], (x, y) => { const g = ground(x, y, 0, y0); if (g) { d.a = g; d.b = g; } });
     ar([x1, y0 + h, z1], [0, 1, 0], (x, y) => { const s = vert(x, y, x1, z1); if (s != null) d.h = Math.max(Math.round((s - y0) * 10) / 10, .1); });
   }
   return hs;
@@ -194,7 +198,11 @@ function drawHandles(hs) {
     h.s = toScr(v);
     ctx.fillStyle = sketch ? '#ff4fa0' : '#2f7bff'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
     if (h.k === 'c') { ctx.beginPath(); ctx.arc(h.s[0], h.s[1], 7, 0, 7); ctx.fill(); ctx.stroke(); }
-    else {
+    else if (h.k === 'y') {
+      ctx.fillStyle = '#1fa84f'; const [sx, sy] = h.s;
+      ctx.beginPath(); ctx.moveTo(sx, sy - 13); ctx.lineTo(sx - 8, sy - 2); ctx.lineTo(sx + 8, sy - 2); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(sx, sy + 13); ctx.lineTo(sx - 8, sy + 2); ctx.lineTo(sx + 8, sy + 2); ctx.closePath(); ctx.fill(); ctx.stroke();
+    } else {
       const q = toScr(toView(add(h.p, mul(h.dir, .5)))), a = Math.atan2(q[1] - h.s[1], q[0] - h.s[0]);
       ctx.save(); ctx.translate(h.s[0], h.s[1]); ctx.rotate(a);
       ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(-6, -8); ctx.lineTo(-6, 8); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
@@ -334,12 +342,24 @@ cv.addEventListener('pointerdown', e => {
   cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
   down = ptrs.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now() } : null;
   if (ptrs.size !== 1 || type) return;
+  // 1) ручки выбранного элемента
   let best = null, bd = 24;
   for (const h of handlesCur) { const dd = Math.hypot(h.s[0] - e.clientX, h.s[1] - e.clientY); if (dd < bd) { bd = dd; best = h; } }
-  if (best && selected) { hDrag = best; down = null; return; }
+  if (best && selected) {
+    hDrag = best;
+    if (best.k === 'y') { best.s0 = vert(e.clientX, e.clientY, best.cx, best.cz); best.off0 = selected.d.off || 0; }
+    down = null; return;
+  }
+  // 2) зажать деталь и тянуть по X/Z
   if (flt.drag && !opState && !sketch && !cursorOn) {
     const o = hit(e.clientX, e.clientY);
-    if (o) { if (o !== selected) selectEl(o); if (!o.d.pin) iDrag = { last: ground(e.clientX, e.clientY, 1) }; down = null; }
+    if (o) {
+      if (o !== selected) selectEl(o);
+      const d = o.d;
+      if (d.pin) info('Элемент закреплён');
+      else { const p0 = ground(e.clientX, e.clientY, 1, d.off || 0); if (p0) iDrag = { p0, a: [...d.a], b: [...d.b] }; }
+      down = null;
+    }
   }
 });
 cv.addEventListener('pointermove', e => {
@@ -347,8 +367,12 @@ cv.addEventListener('pointermove', e => {
   const nx = e.clientX, ny = e.clientY;
   if (hDrag && selected) { hDrag.drag(nx, ny); refresh(selected); p.x = nx; p.y = ny; return; }
   if (iDrag && selected) {
-    const g = ground(nx, ny, 1);
-    if (g && iDrag.last) { shiftEl(selected.d, g[0] - iDrag.last[0], g[1] - iDrag.last[1]); iDrag.last = g; refresh(selected); }
+    const d = selected.d, g = ground(nx, ny, 1, d.off || 0);
+    if (g) {
+      const dx = Math.round((g[0] - iDrag.p0[0]) * 20) / 20, dz = Math.round((g[1] - iDrag.p0[1]) * 20) / 20;
+      d.a = [iDrag.a[0] + dx, iDrag.a[1] + dz]; d.b = [iDrag.b[0] + dx, iDrag.b[1] + dz]; refresh(selected);
+      info('Перенос: X ' + Math.round(dx * 1000) + ' мм, Z ' + Math.round(dz * 1000) + ' мм');
+    }
     p.x = nx; p.y = ny; return;
   }
   if (ptrs.size === 1) {
@@ -554,7 +578,7 @@ addEventListener('keydown', e => {
   keyBuf = (keyBuf + e.key.toUpperCase()).slice(-2);
   const it = HK[keyBuf]; if (it) { keyBuf = ''; setTool(it); }
 });
-renderAll(); info('Выбор: тапните по элементу');
+renderAll(); info('Выбор: тапните по элементу, зажмите и тяните — перенос');
 
 // ---------- крестик + джойстик ----------
 const cross = { x: innerWidth / 2, y: innerHeight / 2 }, vel = { x: 0, y: 0 };
