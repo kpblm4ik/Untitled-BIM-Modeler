@@ -50,6 +50,7 @@ if (standalone || location.search.includes('app')) {
     document.body.insertAdjacentHTML('beforeend',
       '<pre style="position:fixed;top:60px;left:8px;right:8px;color:#fff;z-index:99;font:12px monospace;white-space:pre-wrap">' + e + '</pre>');
   });
+  import('./import-ui.js').catch(e => console.error('import-ui:', e));   // кнопка «Импорт» в ленте
 } else {
   const t = document.getElementById('title'), words = t.textContent.split(' ');
   t.innerHTML = '';
