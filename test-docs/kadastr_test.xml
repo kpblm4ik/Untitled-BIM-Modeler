@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<extract_about_property_land>
+  <land_record>
+    <object>
+      <common_data><cad_number>77:01:0001001:1234</cad_number></common_data>
+      <readable_address>г. Москва, ул. Тестовая, д. 1 (тестовый документ)</readable_address>
+    </object>
+    <params><area><value>1200</value></area></params>
+    <contours_location>
+      <contours>
+        <contour>
+          <entity_spatial>
+            <spatials_elements>
+              <spatial_element>
+                <ordinates>
+                  <ordinate><x>500100.00</x><y>1300200.00</y><num_geopoint>1</num_geopoint><delta_geopoint>0.10</delta_geopoint></ordinate>
+                  <ordinate><x>500100.00</x><y>1300240.00</y><num_geopoint>2</num_geopoint><delta_geopoint>0.10</delta_geopoint></ordinate>
+                  <ordinate><x>500070.00</x><y>1300240.00</y><num_geopoint>3</num_geopoint><delta_geopoint>0.10</delta_geopoint></ordinate>
+                  <ordinate><x>500070.00</x><y>1300200.00</y><num_geopoint>4</num_geopoint><delta_geopoint>0.10</delta_geopoint></ordinate>
+                  <ordinate><x>500100.00</x><y>1300200.00</y><num_geopoint>1</num_geopoint><delta_geopoint>0.10</delta_geopoint></ordinate>
+                </ordinates>
+              </spatial_element>
+            </spatials_elements>
+          </entity_spatial>
+        </contour>
+      </contours>
+    </contours_location>
+  </land_record>
+</extract_about_property_land>
